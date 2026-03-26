@@ -37,8 +37,8 @@ jobs:
       # 5️⃣ Build & pack Core
       - name: Pack Core
         run: |
-          dotnet build XNoseNext.Core/XNoseNext.Core.csproj -c Release
-          dotnet pack XNoseNext.Core/XNoseNext.Core.csproj \
+          dotnet build DotNetCodeMetrics.Core/DotNetCodeMetrics.Core.csproj -c Release
+          dotnet pack DotNetCodeMetrics.Core/DotNetCodeMetrics.Core.csproj \
             -c Release \
             -o ./packages \
             -p:PackageVersion=${{ steps.gitversion.outputs.fullSemVer }}
@@ -46,7 +46,7 @@ jobs:
       # 6️⃣ Build & pack Tool
       - name: Pack Tool
         run: |
-          dotnet pack XNoseNext.Tool/XNoseNext.Tool.csproj \
+          dotnet pack DotNetCodeMetrics.Tool/DotNetCodeMetrics.Tool.csproj \
             -c Release \
             -o ./packages \
             -p:PackageVersion=${{ steps.gitversion.outputs.fullSemVer }}
