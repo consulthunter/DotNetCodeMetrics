@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>DotNetCodeMetrics.Tool</RootNamespace>
+
+        <PackAsTool>true</PackAsTool>
+        <ToolCommandName>code-metrics</ToolCommandName>
+
+        <PackageId>DotNetCodeMetrics.Tool</PackageId>
+        <Authors>consulthunter</Authors>
+        <Description>CLI tool for DotNetCodeMetrics</Description>
+        <RepositoryUrl>https://github.com/consulthunter/DotNetCodeMetrics</RepositoryUrl>
+    </PropertyGroup>
+    
+    <ItemGroup>
+        <ProjectReference Include="..\DotNetCodeMetrics.Core\DotnetCodeMetrics.Core.csproj" />
+    </ItemGroup>
+    
+    <ItemGroup>
+      <PackageReference Include="CommandLineParser" Version="2.9.1" />
+    </ItemGroup>
+</Project>

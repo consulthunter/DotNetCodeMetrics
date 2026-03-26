@@ -1,0 +1,70 @@
+name: CI / Publish NuGet & Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1️⃣ Checkout code with full history
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # 2️⃣ Install .NET
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      # 3️⃣ Install GitVersion
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v4.3.3
+        with:
+          versionSpec: '6.x'
+
+      # 4️⃣ Determine version
+      - name: Determine Version
+        id: gitversion
+        uses: gittools/actions/gitversion/execute@v4.3.3
+
+      # 5️⃣ Build & pack Core
+      - name: Pack Core
+        run: |
+          dotnet build XNoseNext.Core/XNoseNext.Core.csproj -c Release
+          dotnet pack XNoseNext.Core/XNoseNext.Core.csproj \
+            -c Release \
+            -o ./packages \
+            -p:PackageVersion=${{ steps.gitversion.outputs.fullSemVer }}
+
+      # 6️⃣ Build & pack Tool
+      - name: Pack Tool
+        run: |
+          dotnet pack XNoseNext.Tool/XNoseNext.Tool.csproj \
+            -c Release \
+            -o ./packages \
+            -p:PackageVersion=${{ steps.gitversion.outputs.fullSemVer }}
+
+      # 7️⃣ Push NuGet packages to GitHub Packages
+      - name: Publish NuGet Packages
+        run: |
+          dotnet nuget push ./packages/*.nupkg \
+            --source "https://nuget.pkg.github.com/consulthunter/index.json" \
+            --api-key ${{ secrets.GITHUB_TOKEN }} \
+            --skip-duplicate
+
+      # 👇 Create GitHub Release (softprops)
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.gitversion.outputs.fullSemVer }}
+          name: Release v${{ steps.gitversion.outputs.fullSemVer }}
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
