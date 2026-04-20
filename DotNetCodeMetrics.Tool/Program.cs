@@ -87,7 +87,7 @@ namespace DotNetCodeMetrics.Tool
                         return (int)fileNotExists(solution);
                     }
 
-                    if (!solution.EndsWith(".sln", StringComparison.OrdinalIgnoreCase))
+                    if (!IsSolutionFile(solution))
                     {
                         return (int)notASolution(solution);
                     }
@@ -196,6 +196,10 @@ namespace DotNetCodeMetrics.Tool
             Console.WriteLine($"Error: File '{path}' is not a C# or VB project file.");
             return ErrorCode.NotASupportedProject;
         }
+
+        private static bool IsSolutionFile(string path)
+            => path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) ||
+               path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
 
         private enum ErrorCode
         {

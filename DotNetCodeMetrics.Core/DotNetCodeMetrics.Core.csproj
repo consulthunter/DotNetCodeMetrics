@@ -4,6 +4,11 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <PackageId>DotNetCodeMetrics.Core</PackageId>
+        <Version>1.0.0-local.1</Version>
+        <Authors>consulthunter</Authors>
+        <Description>Public API for calculating .NET code metrics.</Description>
+        <RepositoryUrl>https://github.com/consulthunter/DotNetCodeMetrics</RepositoryUrl>
     </PropertyGroup>
 
     <ItemGroup>
