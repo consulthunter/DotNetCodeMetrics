@@ -30,13 +30,13 @@ public sealed class CodeMetricModelTests
             "Widget",
             "Example.Widget",
             location,
-            MaintainabilityIndex: 91,
-            CyclomaticComplexity: 4,
-            ClassCoupling: 2,
+            91,
+            4,
+            2,
             coupledNamedTypes,
-            SourceLines: 25,
-            ExecutableLines: 12,
-            DepthOfInheritance: 1);
+            25,
+            12,
+            1);
 
         Assert.Equal("Widget.csproj", result.ProjectFilePath);
         Assert.Equal(CodeMetricTargetKind.Type, result.Kind);

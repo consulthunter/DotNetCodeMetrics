@@ -16,7 +16,8 @@ public sealed class CodeAnalysisMetricDataTests
     {
         var context = TestCompilationFactory.CreateContext("public class Widget { }");
 
-        Assert.Throws<ArgumentNullException>("symbol", () => CodeAnalysisMetricData.ComputeSynchronously((ISymbol)null!, context));
+        Assert.Throws<ArgumentNullException>("symbol",
+            () => CodeAnalysisMetricData.ComputeSynchronously((ISymbol)null!, context));
     }
 
     [Fact]
@@ -36,23 +37,23 @@ public sealed class CodeAnalysisMetricDataTests
     public void ComputeSynchronouslyForMethodCountsConditionalsAndCoupledTypes()
     {
         const string source = """
-            namespace Example
-            {
-                public class Dependency { }
-                public class Widget
-                {
-                    public string Echo(Dependency dependency, int value)
-                    {
-                        if (value > 0 && dependency != null)
-                        {
-                            return dependency.ToString();
-                        }
+                              namespace Example
+                              {
+                                  public class Dependency { }
+                                  public class Widget
+                                  {
+                                      public string Echo(Dependency dependency, int value)
+                                      {
+                                          if (value > 0 && dependency != null)
+                                          {
+                                              return dependency.ToString();
+                                          }
 
-                        return string.Empty;
-                    }
-                }
-            }
-            """;
+                                          return string.Empty;
+                                      }
+                                  }
+                              }
+                              """;
         var compilation = TestCompilationFactory.CreateCompilation(source);
         var context = new CodeMetricsAnalysisContext(compilation, CancellationToken.None);
         var method = compilation.GetTypeByMetadataName("Example.Widget")!
@@ -77,24 +78,24 @@ public sealed class CodeAnalysisMetricDataTests
     public void ComputeSynchronouslyForTypeAggregatesChildrenAndInheritanceDepth()
     {
         const string source = """
-            namespace Example
-            {
-                public class Base { }
-                public class Dependency { }
-                public class Derived : Base
-                {
-                    private Dependency _dependency = new Dependency();
-                    public int Value { get; set; }
-                    public void Run(Dependency dependency)
-                    {
-                        if (dependency != null)
-                        {
-                            Value++;
-                        }
-                    }
-                }
-            }
-            """;
+                              namespace Example
+                              {
+                                  public class Base { }
+                                  public class Dependency { }
+                                  public class Derived : Base
+                                  {
+                                      private Dependency _dependency = new Dependency();
+                                      public int Value { get; set; }
+                                      public void Run(Dependency dependency)
+                                      {
+                                          if (dependency != null)
+                                          {
+                                              Value++;
+                                          }
+                                      }
+                                  }
+                              }
+                              """;
         var compilation = TestCompilationFactory.CreateCompilation(source);
         var context = new CodeMetricsAnalysisContext(
             compilation,
@@ -112,7 +113,9 @@ public sealed class CodeAnalysisMetricDataTests
         Assert.Contains(metric.Children, child => child.Symbol.Kind == SymbolKind.Field);
         Assert.Contains(metric.Children, child => child.Symbol.Kind == SymbolKind.Property);
         Assert.Contains(metric.Children, child => child.Symbol.Kind == SymbolKind.Method && child.Symbol.Name == "Run");
-        Assert.DoesNotContain(metric.Children, child => child.Symbol.Kind == SymbolKind.Method && child.Symbol.Name.StartsWith("get_", StringComparison.Ordinal));
+        Assert.DoesNotContain(metric.Children,
+            child => child.Symbol.Kind == SymbolKind.Method &&
+                     child.Symbol.Name.StartsWith("get_", StringComparison.Ordinal));
         Assert.Contains(metric.CoupledNamedTypes, coupledType => coupledType.ToDisplayString() == "Example.Dependency");
     }
 
@@ -120,14 +123,14 @@ public sealed class CodeAnalysisMetricDataTests
     public void ToStringIncludesMetricsAndChildLines()
     {
         const string source = """
-            namespace Example
-            {
-                public class Widget
-                {
-                    public void Run() { }
-                }
-            }
-            """;
+                              namespace Example
+                              {
+                                  public class Widget
+                                  {
+                                      public void Run() { }
+                                  }
+                              }
+                              """;
         var compilation = TestCompilationFactory.CreateCompilation(source);
         var context = new CodeMetricsAnalysisContext(compilation, CancellationToken.None);
         var type = compilation.GetTypeByMetadataName("Example.Widget")!;

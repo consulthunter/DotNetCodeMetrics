@@ -38,22 +38,30 @@ public sealed class CodeMetricsOptions
     public StringComparison StringComparison { get; init; } = StringComparison.OrdinalIgnoreCase;
 
     internal ImmutableHashSet<CodeMetricTargetKind>? GetTargetKindSet()
-        => TargetKinds?.ToImmutableHashSet();
+    {
+        return TargetKinds?.ToImmutableHashSet();
+    }
 
     public static CodeMetricsOptions ForTypes(string? fullyQualifiedName = null)
-        => new()
+    {
+        return new CodeMetricsOptions
         {
             TargetKinds = [CodeMetricTargetKind.Type],
             FullyQualifiedName = fullyQualifiedName
         };
+    }
 
     public static CodeMetricsOptions ForClasses(string? fullyQualifiedName = null)
-        => ForTypes(fullyQualifiedName);
+    {
+        return ForTypes(fullyQualifiedName);
+    }
 
     public static CodeMetricsOptions ForMethods(string? fullyQualifiedName = null)
-        => new()
+    {
+        return new CodeMetricsOptions
         {
             TargetKinds = [CodeMetricTargetKind.Method],
             FullyQualifiedName = fullyQualifiedName
         };
+    }
 }

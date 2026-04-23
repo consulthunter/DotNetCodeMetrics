@@ -28,15 +28,15 @@ public sealed class MetricsHelperTests
     public void AddCoupledNamedTypesIgnoresPrimitiveTypesAndAddsCustomTypes()
     {
         const string source = """
-            namespace Example
-            {
-                public class Dependency { }
-                public class Widget
-                {
-                    public Dependency Get(int value) => new Dependency();
-                }
-            }
-            """;
+                              namespace Example
+                              {
+                                  public class Dependency { }
+                                  public class Widget
+                                  {
+                                      public Dependency Get(int value) => new Dependency();
+                                  }
+                              }
+                              """;
         var compilation = TestCompilationFactory.CreateCompilation(source);
         var provider = WellKnownTypeProvider.GetOrCreate(compilation);
         var builder = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
@@ -52,17 +52,17 @@ public sealed class MetricsHelperTests
     public void RemoveContainingTypesRemovesSymbolContainingTypeChain()
     {
         const string source = """
-            namespace Example
-            {
-                public class Outer
-                {
-                    public class Inner
-                    {
-                        public void Run() { }
-                    }
-                }
-            }
-            """;
+                              namespace Example
+                              {
+                                  public class Outer
+                                  {
+                                      public class Inner
+                                      {
+                                          public void Run() { }
+                                      }
+                                  }
+                              }
+                              """;
         var compilation = TestCompilationFactory.CreateCompilation(source);
         var outer = compilation.GetTypeByMetadataName("Example.Outer")!;
         var inner = compilation.GetTypeByMetadataName("Example.Outer+Inner")!;

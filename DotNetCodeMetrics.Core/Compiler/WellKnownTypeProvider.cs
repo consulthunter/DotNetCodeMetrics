@@ -3,6 +3,7 @@ using System;
 using System.Collections.Concurrent;
 
 namespace DotNetCodeMetrics.Core.Compiler;
+
 public class WellKnownTypeProvider
 {
     // Static cache: one provider per compilation

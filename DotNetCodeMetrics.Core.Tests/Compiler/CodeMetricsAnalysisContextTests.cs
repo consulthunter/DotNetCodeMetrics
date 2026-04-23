@@ -13,7 +13,8 @@ public sealed class CodeMetricsAnalysisContextTests
         var context = new CodeMetricsAnalysisContext(compilation, cancellationTokenSource.Token);
 
         Assert.Same(compilation, context.Compilation);
-        Assert.Same(context.WellKnownTypeProvider, DotNetCodeMetrics.Core.Compiler.WellKnownTypeProvider.GetOrCreate(compilation));
+        Assert.Same(context.WellKnownTypeProvider,
+            DotNetCodeMetrics.Core.Compiler.WellKnownTypeProvider.GetOrCreate(compilation));
         Assert.Equal(cancellationTokenSource.Token, context.CancellationToken);
         Assert.False(context.IsExcludedFromInheritanceCountFunc(compilation.ObjectType));
     }

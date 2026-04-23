@@ -21,14 +21,13 @@ public static class DotNetCodeMetricsAnalyzer
     {
         options ??= new CodeMetricsOptions();
 
-        var metricData = await GetMetricDatasAsync(projectsOrSolutions, options.Quiet, cancellationToken).ConfigureAwait(false);
+        var metricData = await GetMetricDatasAsync(projectsOrSolutions, options.Quiet, cancellationToken)
+            .ConfigureAwait(false);
         var targetKinds = options.GetTargetKindSet();
         var builder = ImmutableArray.CreateBuilder<CodeMetricResult>();
 
         foreach (var (projectFilePath, data) in metricData)
-        {
             AddMetricResults(projectFilePath, data, options, targetKinds, builder);
-        }
 
         return builder.ToImmutable();
     }
@@ -45,9 +44,7 @@ public static class DotNetCodeMetricsAnalyzer
         var builder = ImmutableArray.CreateBuilder<CodeMetricResult>();
 
         foreach (var (projectFilePath, data) in metricData)
-        {
             AddMetricResults(projectFilePath, data, options, targetKinds, builder);
-        }
 
         return builder.ToImmutable();
     }
@@ -80,18 +77,18 @@ public static class DotNetCodeMetricsAnalyzer
         using (var workspace = MSBuildWorkspace.Create())
         {
             foreach (var projectOrSolution in projectsOrSolutions)
-            {
                 if (IsSolutionFile(projectOrSolution))
                 {
-                    await ComputeSolutionMetricDataAsync(workspace, projectOrSolution, builder, quiet, cancellationToken).ConfigureAwait(false);
+                    await ComputeSolutionMetricDataAsync(workspace, projectOrSolution, builder, quiet,
+                        cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
                     Debug.Assert(projectOrSolution.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ||
                                  projectOrSolution.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase));
-                    await ComputeProjectMetricDataAsync(workspace, projectOrSolution, builder, quiet, cancellationToken).ConfigureAwait(false);
+                    await ComputeProjectMetricDataAsync(workspace, projectOrSolution, builder, quiet, cancellationToken)
+                        .ConfigureAwait(false);
                 }
-            }
         }
 
         return builder.ToImmutable();
@@ -104,10 +101,7 @@ public static class DotNetCodeMetricsAnalyzer
     {
         var builder = ImmutableArray.CreateBuilder<(string, CodeAnalysisMetricData)>();
 
-        if (!quiet)
-        {
-            Console.WriteLine($"Computing code metrics for {Path.GetFileName(solution.FilePath)}...");
-        }
+        if (!quiet) Console.WriteLine($"Computing code metrics for {Path.GetFileName(solution.FilePath)}...");
 
         foreach (var project in solution.Projects)
         {
@@ -123,15 +117,9 @@ public static class DotNetCodeMetricsAnalyzer
         bool quiet,
         CancellationToken cancellationToken)
     {
-        if (!quiet)
-        {
-            Console.WriteLine($"    Computing code metrics for {Path.GetFileName(project.FilePath)}...");
-        }
+        if (!quiet) Console.WriteLine($"    Computing code metrics for {Path.GetFileName(project.FilePath)}...");
 
-        if (!project.SupportsCompilation)
-        {
-            throw new NotSupportedException("Project must support compilation.");
-        }
+        if (!project.SupportsCompilation) throw new NotSupportedException("Project must support compilation.");
 
         cancellationToken.ThrowIfCancellationRequested();
         var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
@@ -150,26 +138,20 @@ public static class DotNetCodeMetricsAnalyzer
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!quiet)
-        {
-            Console.WriteLine($"Loading {Path.GetFileName(projectFile)}...");
-        }
+        if (!quiet) Console.WriteLine($"Loading {Path.GetFileName(projectFile)}...");
 
-        var project = await workspace.OpenProjectAsync(projectFile, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var project = await workspace.OpenProjectAsync(projectFile, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
 
-        if (!quiet)
-        {
-            Console.WriteLine($"Computing code metrics for {Path.GetFileName(projectFile)}...");
-        }
+        if (!quiet) Console.WriteLine($"Computing code metrics for {Path.GetFileName(projectFile)}...");
 
-        if (!project.SupportsCompilation)
-        {
-            throw new NotSupportedException("Project must support compilation.");
-        }
+        if (!project.SupportsCompilation) throw new NotSupportedException("Project must support compilation.");
 
         cancellationToken.ThrowIfCancellationRequested();
         var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
-        var metricData = await CodeAnalysisMetricData.ComputeAsync(compilation!.Assembly, new CodeMetricsAnalysisContext(compilation, cancellationToken)).ConfigureAwait(false);
+        var metricData = await CodeAnalysisMetricData
+            .ComputeAsync(compilation!.Assembly, new CodeMetricsAnalysisContext(compilation, cancellationToken))
+            .ConfigureAwait(false);
         builder.Add((projectFile, metricData));
     }
 
@@ -181,24 +163,16 @@ public static class DotNetCodeMetricsAnalyzer
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!quiet)
-        {
-            Console.WriteLine($"Loading {Path.GetFileName(solutionFile)}...");
-        }
+        if (!quiet) Console.WriteLine($"Loading {Path.GetFileName(solutionFile)}...");
 
-        var solution = await workspace.OpenSolutionAsync(solutionFile, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var solution = await workspace.OpenSolutionAsync(solutionFile, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
 
-        if (!quiet)
-        {
-            Console.WriteLine($"Computing code metrics for {Path.GetFileName(solutionFile)}...");
-        }
+        if (!quiet) Console.WriteLine($"Computing code metrics for {Path.GetFileName(solutionFile)}...");
 
         foreach (var project in solution.Projects)
         {
-            if (!quiet)
-            {
-                Console.WriteLine($"    Computing code metrics for {Path.GetFileName(project.FilePath)}...");
-            }
+            if (!quiet) Console.WriteLine($"    Computing code metrics for {Path.GetFileName(project.FilePath)}...");
 
             var metricData = await GetMetricDataAsync(project, quiet, cancellationToken).ConfigureAwait(false);
             builder.Add(metricData);
@@ -207,23 +181,19 @@ public static class DotNetCodeMetricsAnalyzer
 
     private static void RegisterMSBuildDefaultsIfNeeded()
     {
-        if (MSBuildLocator.IsRegistered)
-        {
-            return;
-        }
+        if (MSBuildLocator.IsRegistered) return;
 
         lock (MSBuildRegistrationGate)
         {
-            if (!MSBuildLocator.IsRegistered)
-            {
-                MSBuildLocator.RegisterDefaults();
-            }
+            if (!MSBuildLocator.IsRegistered) MSBuildLocator.RegisterDefaults();
         }
     }
 
     private static bool IsSolutionFile(string path)
-        => path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) ||
-           path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
+    {
+        return path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) ||
+               path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static void AddMetricResults(
         string projectFilePath,
@@ -233,15 +203,9 @@ public static class DotNetCodeMetricsAnalyzer
         ImmutableArray<CodeMetricResult>.Builder builder)
     {
         var result = CreateMetricResult(projectFilePath, data);
-        if (Matches(result, options, targetKinds))
-        {
-            builder.Add(result);
-        }
+        if (Matches(result, options, targetKinds)) builder.Add(result);
 
-        foreach (var child in data.Children)
-        {
-            AddMetricResults(projectFilePath, child, options, targetKinds, builder);
-        }
+        foreach (var child in data.Children) AddMetricResults(projectFilePath, child, options, targetKinds, builder);
     }
 
     private static CodeMetricResult CreateMetricResult(string projectFilePath, CodeAnalysisMetricData data)
@@ -273,33 +237,24 @@ public static class DotNetCodeMetricsAnalyzer
         CodeMetricsOptions options,
         ImmutableHashSet<CodeMetricTargetKind>? targetKinds)
     {
-        if (targetKinds is { Count: > 0 } && !targetKinds.Contains(result.Kind))
-        {
-            return false;
-        }
+        if (targetKinds is { Count: > 0 } && !targetKinds.Contains(result.Kind)) return false;
 
-        if (options.Name != null && !string.Equals(result.Name, options.Name, options.StringComparison))
-        {
-            return false;
-        }
+        if (options.Name != null && !string.Equals(result.Name, options.Name, options.StringComparison)) return false;
 
         if (options.FullyQualifiedName != null &&
             !string.Equals(result.FullyQualifiedName, options.FullyQualifiedName, options.StringComparison))
-        {
             return false;
-        }
 
         if (options.FilePath != null &&
             !string.Equals(result.Location?.FilePath, options.FilePath, options.StringComparison))
-        {
             return false;
-        }
 
         return true;
     }
 
     private static CodeMetricTargetKind GetTargetKind(ISymbol symbol)
-        => symbol.Kind switch
+    {
+        return symbol.Kind switch
         {
             SymbolKind.Assembly => CodeMetricTargetKind.Assembly,
             SymbolKind.Namespace => CodeMetricTargetKind.Namespace,
@@ -310,23 +265,23 @@ public static class DotNetCodeMetricsAnalyzer
             SymbolKind.Event => CodeMetricTargetKind.Event,
             _ => throw new NotSupportedException()
         };
+    }
 
     private static string GetName(ISymbol symbol)
-        => symbol.Kind switch
+    {
+        return symbol.Kind switch
         {
             SymbolKind.NamedType => symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
             SymbolKind.Method or SymbolKind.Property or SymbolKind.Field or SymbolKind.Event
                 => symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
             _ => symbol.Name
         };
+    }
 
     private static CodeMetricLocation? GetLocation(ISymbol symbol)
     {
         var location = symbol.Locations.FirstOrDefault(static location => location.IsInSource);
-        if (location == null)
-        {
-            return null;
-        }
+        if (location == null) return null;
 
         var span = location.GetLineSpan();
         return new CodeMetricLocation(

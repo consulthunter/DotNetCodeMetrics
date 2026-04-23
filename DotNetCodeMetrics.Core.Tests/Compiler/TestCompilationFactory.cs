@@ -20,12 +20,14 @@ internal static class TestCompilationFactory
             .Select(path => MetadataReference.CreateFromFile(path));
 
         return CSharpCompilation.Create(
-            assemblyName: "TestAssembly",
-            syntaxTrees: [CSharpSyntaxTree.ParseText(source)],
-            references: references,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            "TestAssembly",
+            [CSharpSyntaxTree.ParseText(source)],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
     internal static CodeMetricsAnalysisContext CreateContext(string source)
-        => new(CreateCompilation(source), CancellationToken.None);
+    {
+        return new CodeMetricsAnalysisContext(CreateCompilation(source), CancellationToken.None);
+    }
 }
