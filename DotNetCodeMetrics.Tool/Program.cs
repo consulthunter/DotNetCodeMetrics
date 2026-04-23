@@ -13,25 +13,20 @@ using System.Xml;
 using Microsoft.Build.Locator;
 using DotNetCodeMetrics.Core;
 using DotNetCodeMetrics.Core.Compiler.CodeMetrics;
-using CommandLine;
 
 #nullable enable
 namespace DotNetCodeMetrics.Tool
 {
     internal sealed class Program
     {
-        public class Options
+        private sealed class Options
         {
-            [Option('p', "project", Required = false, HelpText = "Project(s) to analyze.")]
-            public IEnumerable<string>? Projects { get; set; }
+            public List<string> Projects { get; } = [];
 
-            [Option('s', "solution", Required = false, HelpText = "Solution(s) to analyze.")]
-            public IEnumerable<string>? Solutions { get; set; }
+            public List<string> Solutions { get; } = [];
 
-            [Option('o', "out", Required = false, HelpText = "Metrics results XML output file.")]
             public string? OutputFile { get; set; }
 
-            [Option('q', "quiet", Required = false, Default = false, HelpText = "Silence all console output other than error reporting.")]
             public bool Quiet { get; set; }
         }
 
@@ -43,57 +38,47 @@ namespace DotNetCodeMetrics.Tool
                 tokenSource.Cancel();
             };
 
-            var parser = new Parser(with =>
+            if (!TryParseOptions(args, out var options))
             {
-                with.CaseInsensitiveEnumValues = true;
-                with.HelpWriter = Console.Out;
-            });
+                return (int)ErrorCode.Usage;
+            }
 
-            return parser.ParseArguments<Options>(args)
-                .MapResult(
-                    options => RunAsync(options, tokenSource.Token).GetAwaiter().GetResult(),
-                    _ => (int)ErrorCode.Usage);
+            return RunAsync(options, tokenSource.Token).GetAwaiter().GetResult();
         }
 
         private static async Task<int> RunAsync(Options options, CancellationToken cancellationToken)
         {
             var projectsOrSolutions = new List<string>();
 
-            if (options.Projects != null)
+            foreach (var project in options.Projects)
             {
-                foreach (var project in options.Projects)
+                if (!File.Exists(project))
                 {
-                    if (!File.Exists(project))
-                    {
-                        return (int)fileNotExists(project);
-                    }
-
-                    if (!project.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) &&
-                        !project.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return (int)notASupportedProject(project);
-                    }
-
-                    projectsOrSolutions.Add(project);
+                    return (int)fileNotExists(project);
                 }
+
+                if (!project.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) &&
+                    !project.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (int)notASupportedProject(project);
+                }
+
+                projectsOrSolutions.Add(project);
             }
 
-            if (options.Solutions != null)
+            foreach (var solution in options.Solutions)
             {
-                foreach (var solution in options.Solutions)
+                if (!File.Exists(solution))
                 {
-                    if (!File.Exists(solution))
-                    {
-                        return (int)fileNotExists(solution);
-                    }
-
-                    if (!IsSolutionFile(solution))
-                    {
-                        return (int)notASolution(solution);
-                    }
-
-                    projectsOrSolutions.Add(solution);
+                    return (int)fileNotExists(solution);
                 }
+
+                if (!IsSolutionFile(solution))
+                {
+                    return (int)notASolution(solution);
+                }
+
+                projectsOrSolutions.Add(solution);
             }
 
             if (projectsOrSolutions.Count == 0)
@@ -171,6 +156,148 @@ namespace DotNetCodeMetrics.Tool
             {
                 metricFile?.Close();
             }
+        }
+
+        private static bool TryParseOptions(string[] args, out Options options)
+        {
+            options = new Options();
+
+            for (var i = 0; i < args.Length; i++)
+            {
+                var arg = args[i];
+                if (arg is "-h" or "--help")
+                {
+                    WriteUsage();
+                    return false;
+                }
+
+                if (arg is "-q" or "--quiet")
+                {
+                    options.Quiet = true;
+                    continue;
+                }
+
+                if (arg.StartsWith("--out=", StringComparison.Ordinal))
+                {
+                    var outputFile = arg["--out=".Length..];
+                    if (outputFile.Length == 0)
+                    {
+                        return InvalidArgument("Option '--out' requires a non-empty value.");
+                    }
+
+                    options.OutputFile = outputFile;
+                    continue;
+                }
+
+                if (arg is "-o" or "--out")
+                {
+                    if (!TryReadRequiredValue(arg, ref i, args, out var outputFile))
+                    {
+                        return false;
+                    }
+
+                    options.OutputFile = outputFile;
+                    continue;
+                }
+
+                if (arg.StartsWith("--project=", StringComparison.Ordinal))
+                {
+                    var project = arg["--project=".Length..];
+                    if (project.Length == 0)
+                    {
+                        return InvalidArgument("Option '--project' requires at least one value.");
+                    }
+
+                    options.Projects.Add(project);
+                    continue;
+                }
+
+                if (arg is "-p" or "--project")
+                {
+                    if (!TryReadMultiValues(arg, ref i, args, options.Projects))
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                if (arg.StartsWith("--solution=", StringComparison.Ordinal))
+                {
+                    var solution = arg["--solution=".Length..];
+                    if (solution.Length == 0)
+                    {
+                        return InvalidArgument("Option '--solution' requires at least one value.");
+                    }
+
+                    options.Solutions.Add(solution);
+                    continue;
+                }
+
+                if (arg is "-s" or "--solution")
+                {
+                    if (!TryReadMultiValues(arg, ref i, args, options.Solutions))
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                return InvalidArgument($"Unknown argument '{arg}'.");
+            }
+
+            return true;
+        }
+
+        private static bool TryReadRequiredValue(string option, ref int index, string[] args, out string value)
+        {
+            if (index + 1 >= args.Length || IsOption(args[index + 1]))
+            {
+                value = "";
+                return InvalidArgument($"Option '{option}' requires a non-empty value.");
+            }
+
+            value = args[++index];
+            return true;
+        }
+
+        private static bool TryReadMultiValues(string option, ref int index, string[] args, List<string> values)
+        {
+            var firstValueIndex = index + 1;
+            while (index + 1 < args.Length && !IsOption(args[index + 1]))
+            {
+                values.Add(args[++index]);
+            }
+
+            if (index == firstValueIndex - 1)
+            {
+                return InvalidArgument($"Option '{option}' requires at least one value.");
+            }
+
+            return true;
+        }
+
+        private static bool IsOption(string arg)
+            => arg.StartsWith("-", StringComparison.Ordinal);
+
+        private static bool InvalidArgument(string message)
+        {
+            Console.WriteLine($"Error: {message}");
+            WriteUsage();
+            return false;
+        }
+
+        private static void WriteUsage()
+        {
+            Console.WriteLine("Usage: code-metrics [options]");
+            Console.WriteLine();
+            Console.WriteLine("Options:");
+            Console.WriteLine("  -p, --project <path...>    Project(s) to analyze.");
+            Console.WriteLine("  -s, --solution <path...>   Solution(s) to analyze.");
+            Console.WriteLine("  -o, --out <path>           Metrics results XML output file.");
+            Console.WriteLine("  -q, --quiet                Silence all console output other than error reporting.");
+            Console.WriteLine("  -h, --help                 Show help.");
         }
 
         static ErrorCode fileNotExists(string path)

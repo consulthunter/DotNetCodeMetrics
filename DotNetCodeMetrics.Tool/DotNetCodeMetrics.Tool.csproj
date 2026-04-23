@@ -17,9 +17,14 @@
     <ItemGroup>
         <ProjectReference Include="..\DotNetCodeMetrics.Core\DotNetCodeMetrics.Core.csproj" />
     </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+            <_Parameter1>DotNetCodeMetrics.Tool.Tests</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
     
     <ItemGroup>
-      <PackageReference Include="CommandLineParser" Version="2.9.1" />
         <PackageReference Include="Microsoft.Build" Version="18.3.3" ExcludeAssets="runtime" />
         <PackageReference Include="Microsoft.Build.Framework" Version="18.3.3">
             <ExcludeAssets>runtime</ExcludeAssets>
