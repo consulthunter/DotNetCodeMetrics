@@ -6,66 +6,64 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
-namespace DotNetCodeMetrics.Core.Compiler.CodeMetrics
+namespace DotNetCodeMetrics.Core.Compiler.CodeMetrics;
+
+public abstract partial class CodeAnalysisMetricData
 {
-    public abstract partial class CodeAnalysisMetricData
+    private sealed class PropertyMetricData : CodeAnalysisMetricData
     {
-        private sealed class PropertyMetricData : CodeAnalysisMetricData
+        internal PropertyMetricData(
+            IPropertySymbol symbol,
+            int maintainabilityIndex,
+            ComputationalComplexityMetrics computationalComplexityMetrics,
+            ImmutableHashSet<INamedTypeSymbol> coupledNamedTypes,
+            long linesOfCode,
+            int cyclomaticComplexity,
+            int? depthOfInheritance,
+            ImmutableArray<CodeAnalysisMetricData> children)
+            : base(symbol, maintainabilityIndex, computationalComplexityMetrics, coupledNamedTypes,
+                linesOfCode, cyclomaticComplexity, depthOfInheritance, children)
         {
-            internal PropertyMetricData(
-                IPropertySymbol symbol,
-                int maintainabilityIndex,
-                ComputationalComplexityMetrics computationalComplexityMetrics,
-                ImmutableHashSet<INamedTypeSymbol> coupledNamedTypes,
-                long linesOfCode,
-                int cyclomaticComplexity,
-                int? depthOfInheritance,
-                ImmutableArray<CodeAnalysisMetricData> children)
-                : base(symbol, maintainabilityIndex, computationalComplexityMetrics, coupledNamedTypes,
-                      linesOfCode, cyclomaticComplexity, depthOfInheritance, children)
+        }
+
+        internal static PropertyMetricData Compute(IPropertySymbol property, CodeMetricsAnalysisContext context)
+        {
+            var coupledTypesBuilder = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>();
+            var declarations = property.DeclaringSyntaxReferences;
+            var linesOfCode = MetricsHelper.GetLinesOfCode(declarations, property, context);
+            var (cyclomaticComplexity, computationalComplexityMetrics) =
+                MetricsHelper.ComputeCoupledTypesAndComplexityExcludingMemberDecls(declarations, property,
+                    coupledTypesBuilder, context);
+            MetricsHelper.AddCoupledNamedTypes(coupledTypesBuilder, context.WellKnownTypeProvider, property.Parameters);
+            MetricsHelper.AddCoupledNamedTypes(coupledTypesBuilder, context.WellKnownTypeProvider, property.Type);
+
+            var children = ComputeSynchronously(GetAccessors(property), context);
+            var maintainabilityIndexTotal = 0;
+            foreach (var child in children)
             {
+                MetricsHelper.AddCoupledNamedTypes(coupledTypesBuilder, context.WellKnownTypeProvider,
+                    child.CoupledNamedTypes);
+                maintainabilityIndexTotal += child.MaintainabilityIndex;
+                cyclomaticComplexity += child.CyclomaticComplexity;
+                computationalComplexityMetrics =
+                    computationalComplexityMetrics.Union(child.ComputationalComplexityMetrics);
             }
 
-            internal static PropertyMetricData Compute(IPropertySymbol property, CodeMetricsAnalysisContext context)
-            {
-                var coupledTypesBuilder = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>();
-                ImmutableArray<SyntaxReference> declarations = property.DeclaringSyntaxReferences;
-                long linesOfCode = MetricsHelper.GetLinesOfCode(declarations, property, context);
-                (int cyclomaticComplexity, ComputationalComplexityMetrics computationalComplexityMetrics) =
-                    MetricsHelper.ComputeCoupledTypesAndComplexityExcludingMemberDecls(declarations, property, coupledTypesBuilder, context);
-                MetricsHelper.AddCoupledNamedTypes(coupledTypesBuilder, context.WellKnownTypeProvider, property.Parameters);
-                MetricsHelper.AddCoupledNamedTypes(coupledTypesBuilder, context.WellKnownTypeProvider, property.Type);
+            int? depthOfInheritance = null;
+            var maintainabilityIndex = !children.IsEmpty
+                ? MetricsHelper.GetAverageRoundedMetricValue(maintainabilityIndexTotal, children.Length)
+                : 100;
+            MetricsHelper.RemoveContainingTypes(property, coupledTypesBuilder);
 
-                ImmutableArray<CodeAnalysisMetricData> children = ComputeSynchronously(GetAccessors(property), context);
-                int maintainabilityIndexTotal = 0;
-                foreach (CodeAnalysisMetricData child in children)
-                {
-                    MetricsHelper.AddCoupledNamedTypes(coupledTypesBuilder, context.WellKnownTypeProvider, child.CoupledNamedTypes);
-                    maintainabilityIndexTotal += child.MaintainabilityIndex;
-                    cyclomaticComplexity += child.CyclomaticComplexity;
-                    computationalComplexityMetrics = computationalComplexityMetrics.Union(child.ComputationalComplexityMetrics);
-                }
+            return new PropertyMetricData(property, maintainabilityIndex, computationalComplexityMetrics,
+                coupledTypesBuilder.ToImmutable(), linesOfCode, cyclomaticComplexity, depthOfInheritance, children);
+        }
 
-                int? depthOfInheritance = null;
-                int maintainabilityIndex = !children.IsEmpty ? MetricsHelper.GetAverageRoundedMetricValue(maintainabilityIndexTotal, children.Length) : 100;
-                MetricsHelper.RemoveContainingTypes(property, coupledTypesBuilder);
+        private static IEnumerable<IMethodSymbol> GetAccessors(IPropertySymbol property)
+        {
+            if (property.GetMethod != null) yield return property.GetMethod;
 
-                return new PropertyMetricData(property, maintainabilityIndex, computationalComplexityMetrics,
-                    coupledTypesBuilder.ToImmutable(), linesOfCode, cyclomaticComplexity, depthOfInheritance, children);
-            }
-
-            private static IEnumerable<IMethodSymbol> GetAccessors(IPropertySymbol property)
-            {
-                if (property.GetMethod != null)
-                {
-                    yield return property.GetMethod;
-                }
-
-                if (property.SetMethod != null)
-                {
-                    yield return property.SetMethod;
-                }
-            }
+            if (property.SetMethod != null) yield return property.SetMethod;
         }
     }
 }

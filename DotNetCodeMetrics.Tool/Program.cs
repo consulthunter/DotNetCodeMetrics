@@ -13,201 +13,286 @@ using System.Xml;
 using Microsoft.Build.Locator;
 using DotNetCodeMetrics.Core;
 using DotNetCodeMetrics.Core.Compiler.CodeMetrics;
-using CommandLine;
 
 #nullable enable
-namespace DotNetCodeMetrics.Tool
+namespace DotNetCodeMetrics.Tool;
+
+internal sealed class Program
 {
-    internal sealed class Program
+    private sealed class Options
     {
-        public class Options
+        public List<string> Projects { get; } = [];
+
+        public List<string> Solutions { get; } = [];
+
+        public string? OutputFile { get; set; }
+
+        public bool Quiet { get; set; }
+    }
+
+    public static int Main(string[] args)
+    {
+        using var tokenSource = new CancellationTokenSource();
+        Console.CancelKeyPress += delegate { tokenSource.Cancel(); };
+
+        if (!TryParseOptions(args, out var options)) return (int)ErrorCode.Usage;
+
+        return RunAsync(options, tokenSource.Token).GetAwaiter().GetResult();
+    }
+
+    private static async Task<int> RunAsync(Options options, CancellationToken cancellationToken)
+    {
+        var projectsOrSolutions = new List<string>();
+
+        foreach (var project in options.Projects)
         {
-            [Option('p', "project", Required = false, HelpText = "Project(s) to analyze.")]
-            public IEnumerable<string>? Projects { get; set; }
+            if (!File.Exists(project)) return (int)fileNotExists(project);
 
-            [Option('s', "solution", Required = false, HelpText = "Solution(s) to analyze.")]
-            public IEnumerable<string>? Solutions { get; set; }
+            if (!project.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) &&
+                !project.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase))
+                return (int)notASupportedProject(project);
 
-            [Option('o', "out", Required = false, HelpText = "Metrics results XML output file.")]
-            public string? OutputFile { get; set; }
-
-            [Option('q', "quiet", Required = false, Default = false, HelpText = "Silence all console output other than error reporting.")]
-            public bool Quiet { get; set; }
+            projectsOrSolutions.Add(project);
         }
 
-        public static int Main(string[] args)
+        foreach (var solution in options.Solutions)
         {
-            using var tokenSource = new CancellationTokenSource();
-            Console.CancelKeyPress += delegate
-            {
-                tokenSource.Cancel();
-            };
+            if (!File.Exists(solution)) return (int)fileNotExists(solution);
 
-            var parser = new Parser(with =>
-            {
-                with.CaseInsensitiveEnumValues = true;
-                with.HelpWriter = Console.Out;
-            });
+            if (!IsSolutionFile(solution)) return (int)notASolution(solution);
 
-            return parser.ParseArguments<Options>(args)
-                .MapResult(
-                    options => RunAsync(options, tokenSource.Token).GetAwaiter().GetResult(),
-                    _ => (int)ErrorCode.Usage);
+            projectsOrSolutions.Add(solution);
         }
 
-        private static async Task<int> RunAsync(Options options, CancellationToken cancellationToken)
+        if (projectsOrSolutions.Count == 0) return (int)requiresProjectOrSolution();
+
+        try
         {
-            var projectsOrSolutions = new List<string>();
+            cancellationToken.ThrowIfCancellationRequested();
+            MSBuildLocator.RegisterDefaults();
 
-            if (options.Projects != null)
-            {
-                foreach (var project in options.Projects)
-                {
-                    if (!File.Exists(project))
-                    {
-                        return (int)fileNotExists(project);
-                    }
-
-                    if (!project.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) &&
-                        !project.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return (int)notASupportedProject(project);
-                    }
-
-                    projectsOrSolutions.Add(project);
-                }
-            }
-
-            if (options.Solutions != null)
-            {
-                foreach (var solution in options.Solutions)
-                {
-                    if (!File.Exists(solution))
-                    {
-                        return (int)fileNotExists(solution);
-                    }
-
-                    if (!solution.EndsWith(".sln", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return (int)notASolution(solution);
-                    }
-
-                    projectsOrSolutions.Add(solution);
-                }
-            }
-
-            if (projectsOrSolutions.Count == 0)
-            {
-                return (int)requiresProjectOrSolution();
-            }
-
+            cancellationToken.ThrowIfCancellationRequested();
+            ImmutableArray<(string, CodeAnalysisMetricData)> metricDatas;
             try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                MSBuildLocator.RegisterDefaults();
-
-                cancellationToken.ThrowIfCancellationRequested();
-                ImmutableArray<(string, CodeAnalysisMetricData)> metricDatas;
-                try
-                {
-                    metricDatas = await DotNetCodeMetricsAnalyzer.GetMetricDatasAsync(projectsOrSolutions, options.Quiet, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Console.Write(ex.Message);
-                    return (int)ErrorCode.ComputeException;
-                }
-
-                cancellationToken.ThrowIfCancellationRequested();
-                var errorCode = await WriteOutputAsync(metricDatas, options.OutputFile, options.Quiet).ConfigureAwait(false);
-                if (!options.Quiet && errorCode == ErrorCode.None)
-                {
-                    Console.WriteLine("Completed Successfully.");
-                }
-
-                return (int)errorCode;
-            }
-            catch (OperationCanceledException)
-            {
-                Console.WriteLine("Operation Cancelled.");
-                return -1;
-            }
-        }
-
-        private static async Task<ErrorCode> WriteOutputAsync(ImmutableArray<(string, CodeAnalysisMetricData)> metricDatas, string? outputFile, bool quiet)
-        {
-            XmlTextWriter? metricFile = null;
-            try
-            {
-                // Create the writer
-                if (outputFile != null)
-                {
-                    if (!quiet)
-                    {
-                        Console.WriteLine($"Writing output to '{outputFile}'...");
-                    }
-
-                    metricFile = new XmlTextWriter(outputFile, Encoding.UTF8);
-                }
-                else
-                {
-                    metricFile = new XmlTextWriter(Console.OpenStandardOutput(), Console.OutputEncoding);
-                }
-
-                MetricsOutputWriter.WriteMetricFile(metricDatas, metricFile);
-                if (outputFile == null)
-                {
-                    await metricFile.WriteStringAsync(Environment.NewLine + Environment.NewLine).ConfigureAwait(false);
-                }
-
-                return ErrorCode.None;
+                metricDatas = await DotNetCodeMetricsAnalyzer
+                    .GetMetricDatasAsync(projectsOrSolutions, options.Quiet, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.Message);
-                return ErrorCode.WriteException;
+                Console.Write(ex.Message);
+                return (int)ErrorCode.ComputeException;
             }
-            finally
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var errorCode = await WriteOutputAsync(metricDatas, options.OutputFile, options.Quiet)
+                .ConfigureAwait(false);
+            if (!options.Quiet && errorCode == ErrorCode.None) Console.WriteLine("Completed Successfully.");
+
+            return (int)errorCode;
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine("Operation Cancelled.");
+            return -1;
+        }
+    }
+
+    private static async Task<ErrorCode> WriteOutputAsync(ImmutableArray<(string, CodeAnalysisMetricData)> metricDatas,
+        string? outputFile, bool quiet)
+    {
+        XmlTextWriter? metricFile = null;
+        try
+        {
+            // Create the writer
+            if (outputFile != null)
             {
-                metricFile?.Close();
+                if (!quiet) Console.WriteLine($"Writing output to '{outputFile}'...");
+
+                metricFile = new XmlTextWriter(outputFile, Encoding.UTF8);
             }
+            else
+            {
+                metricFile = new XmlTextWriter(Console.OpenStandardOutput(), Console.OutputEncoding);
+            }
+
+            MetricsOutputWriter.WriteMetricFile(metricDatas, metricFile);
+            if (outputFile == null)
+                await metricFile.WriteStringAsync(Environment.NewLine + Environment.NewLine).ConfigureAwait(false);
+
+            return ErrorCode.None;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            return ErrorCode.WriteException;
+        }
+        finally
+        {
+            metricFile?.Close();
+        }
+    }
+
+    private static bool TryParseOptions(string[] args, out Options options)
+    {
+        options = new Options();
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if (arg is "-h" or "--help")
+            {
+                WriteUsage();
+                return false;
+            }
+
+            if (arg is "-q" or "--quiet")
+            {
+                options.Quiet = true;
+                continue;
+            }
+
+            if (arg.StartsWith("--out=", StringComparison.Ordinal))
+            {
+                var outputFile = arg["--out=".Length..];
+                if (outputFile.Length == 0) return InvalidArgument("Option '--out' requires a non-empty value.");
+
+                options.OutputFile = outputFile;
+                continue;
+            }
+
+            if (arg is "-o" or "--out")
+            {
+                if (!TryReadRequiredValue(arg, ref i, args, out var outputFile)) return false;
+
+                options.OutputFile = outputFile;
+                continue;
+            }
+
+            if (arg.StartsWith("--project=", StringComparison.Ordinal))
+            {
+                var project = arg["--project=".Length..];
+                if (project.Length == 0) return InvalidArgument("Option '--project' requires at least one value.");
+
+                options.Projects.Add(project);
+                continue;
+            }
+
+            if (arg is "-p" or "--project")
+            {
+                if (!TryReadMultiValues(arg, ref i, args, options.Projects)) return false;
+
+                continue;
+            }
+
+            if (arg.StartsWith("--solution=", StringComparison.Ordinal))
+            {
+                var solution = arg["--solution=".Length..];
+                if (solution.Length == 0) return InvalidArgument("Option '--solution' requires at least one value.");
+
+                options.Solutions.Add(solution);
+                continue;
+            }
+
+            if (arg is "-s" or "--solution")
+            {
+                if (!TryReadMultiValues(arg, ref i, args, options.Solutions)) return false;
+
+                continue;
+            }
+
+            return InvalidArgument($"Unknown argument '{arg}'.");
         }
 
-        static ErrorCode fileNotExists(string path)
+        return true;
+    }
+
+    private static bool TryReadRequiredValue(string option, ref int index, string[] args, out string value)
+    {
+        if (index + 1 >= args.Length || IsOption(args[index + 1]))
         {
-            Console.WriteLine($"Error: File '{path}' does not exist.");
-            return ErrorCode.FileNotExists;
+            value = "";
+            return InvalidArgument($"Option '{option}' requires a non-empty value.");
         }
 
-        static ErrorCode requiresProjectOrSolution()
-        {
-            Console.WriteLine($"Error: No project or solution provided.");
-            return ErrorCode.RequiresProjectOrSolution;
-        }
+        value = args[++index];
+        return true;
+    }
 
-        static ErrorCode notASolution(string path)
-        {
-            Console.WriteLine($"Error: File '{path}' is not a solution file.");
-            return ErrorCode.NotASolution;
-        }
+    private static bool TryReadMultiValues(string option, ref int index, string[] args, List<string> values)
+    {
+        var firstValueIndex = index + 1;
+        while (index + 1 < args.Length && !IsOption(args[index + 1])) values.Add(args[++index]);
 
-        static ErrorCode notASupportedProject(string path)
-        {
-            Console.WriteLine($"Error: File '{path}' is not a C# or VB project file.");
-            return ErrorCode.NotASupportedProject;
-        }
+        if (index == firstValueIndex - 1) return InvalidArgument($"Option '{option}' requires at least one value.");
 
-        private enum ErrorCode
-        {
-            None,
-            Usage,
-            FileNotExists,
-            RequiresProjectOrSolution,
-            NotASolution,
-            NotASupportedProject,
-            InvalidOutputFile,
-            ComputeException,
-            WriteException
-        }
+        return true;
+    }
+
+    private static bool IsOption(string arg)
+    {
+        return arg.StartsWith("-", StringComparison.Ordinal);
+    }
+
+    private static bool InvalidArgument(string message)
+    {
+        Console.WriteLine($"Error: {message}");
+        WriteUsage();
+        return false;
+    }
+
+    private static void WriteUsage()
+    {
+        Console.WriteLine("Usage: code-metrics [options]");
+        Console.WriteLine();
+        Console.WriteLine("Options:");
+        Console.WriteLine("  -p, --project <path...>    Project(s) to analyze.");
+        Console.WriteLine("  -s, --solution <path...>   Solution(s) to analyze.");
+        Console.WriteLine("  -o, --out <path>           Metrics results XML output file.");
+        Console.WriteLine("  -q, --quiet                Silence all console output other than error reporting.");
+        Console.WriteLine("  -h, --help                 Show help.");
+    }
+
+    private static ErrorCode fileNotExists(string path)
+    {
+        Console.WriteLine($"Error: File '{path}' does not exist.");
+        return ErrorCode.FileNotExists;
+    }
+
+    private static ErrorCode requiresProjectOrSolution()
+    {
+        Console.WriteLine($"Error: No project or solution provided.");
+        return ErrorCode.RequiresProjectOrSolution;
+    }
+
+    private static ErrorCode notASolution(string path)
+    {
+        Console.WriteLine($"Error: File '{path}' is not a solution file.");
+        return ErrorCode.NotASolution;
+    }
+
+    private static ErrorCode notASupportedProject(string path)
+    {
+        Console.WriteLine($"Error: File '{path}' is not a C# or VB project file.");
+        return ErrorCode.NotASupportedProject;
+    }
+
+    private static bool IsSolutionFile(string path)
+    {
+        return path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) ||
+               path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private enum ErrorCode
+    {
+        None,
+        Usage,
+        FileNotExists,
+        RequiresProjectOrSolution,
+        NotASolution,
+        NotASupportedProject,
+        InvalidOutputFile,
+        ComputeException,
+        WriteException
     }
 }

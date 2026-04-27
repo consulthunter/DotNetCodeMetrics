@@ -15,6 +15,8 @@ internal readonly partial struct PooledDisposer<TPoolable>(
     where TPoolable : class, IPooled
 {
     void IDisposable.Dispose()
-        => instance?.Free(discardLargeInstances);
+    {
+        instance?.Free(discardLargeInstances);
+    }
 }
 #endif

@@ -12,3 +12,29 @@ As such, this repository has the same license.
 
 Additionally, we hope to keep the same functionality while also making it available as a public API.
 
+## Public API
+
+Use `DotNetCodeMetricsAnalyzer.GetMetricsAsync` to get flattened metric results with stable symbol ids, names, source locations, and metric values.
+
+```csharp
+using DotNetCodeMetrics.Core;
+
+var methodMetrics = await DotNetCodeMetricsAnalyzer.GetMetricsAsync(
+    ["src/MyProject/MyProject.csproj"],
+    CodeMetricsOptions.ForMethods());
+
+foreach (var metric in methodMetrics)
+{
+    Console.WriteLine($"{metric.FullyQualifiedName}: {metric.Location?.FilePath}:{metric.Location?.StartLine}");
+}
+```
+
+To return class/type metrics only:
+
+```csharp
+var classMetrics = await DotNetCodeMetricsAnalyzer.GetMetricsAsync(
+    ["src/MyProject/MyProject.csproj"],
+    CodeMetricsOptions.ForClasses("MyNamespace.MyClass"));
+```
+
+`CodeMetricsOptions` can filter by `TargetKinds`, `Name`, `FullyQualifiedName`, and `FilePath`.
