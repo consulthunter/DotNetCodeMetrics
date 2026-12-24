@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using DotNetCodeMetrics.Core.Compiler;
 
 namespace DotNetCodeMetrics.Core.Tests.Compiler;
@@ -36,5 +37,29 @@ public sealed class WellKnownTypeProviderTests
         var type = provider.GetOrCreateTypeByMetadataName("Example.Missing");
 
         Assert.Null(type);
+    }
+
+    [Fact]
+    public void GetOrCreateDoesNotKeepCompilationAlive()
+    {
+        var compilation = CreateProviderAndReleaseCompilation();
+
+        for (var attempt = 0; attempt < 10 && compilation.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(compilation.IsAlive);
+    }
+
+    // Kept out of line so no local in the test method roots the compilation.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateProviderAndReleaseCompilation()
+    {
+        var compilation = TestCompilationFactory.CreateCompilation("namespace Example { public class Widget { } }");
+        var provider = WellKnownTypeProvider.GetOrCreate(compilation);
+        Assert.NotNull(provider.GetOrCreateTypeByMetadataName("Example.Widget"));
+        return new WeakReference(compilation);
     }
 }

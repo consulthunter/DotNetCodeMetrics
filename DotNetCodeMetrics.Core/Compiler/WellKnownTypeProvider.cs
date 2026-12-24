@@ -1,13 +1,15 @@
 ﻿using Microsoft.CodeAnalysis;
 using System;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace DotNetCodeMetrics.Core.Compiler;
 
 public class WellKnownTypeProvider
 {
-    // Static cache: one provider per compilation
-    private static readonly ConcurrentDictionary<Compilation, WellKnownTypeProvider> s_providerCache
+    // Static cache: one provider per compilation. Keys are held weakly, so the cache never keeps a
+    // compilation alive in a long-running host.
+    private static readonly ConditionalWeakTable<Compilation, WellKnownTypeProvider> s_providerCache
         = new();
 
     // Instance cache: type name → INamedTypeSymbol
@@ -24,7 +26,7 @@ public class WellKnownTypeProvider
     // Mimics the original Roslyn GetOrCreate(compilation)
     public static WellKnownTypeProvider GetOrCreate(Compilation compilation)
     {
-        return s_providerCache.GetOrAdd(compilation, c => new WellKnownTypeProvider(c));
+        return s_providerCache.GetValue(compilation, c => new WellKnownTypeProvider(c));
     }
 
     // Looks up type in compilation, caches result
