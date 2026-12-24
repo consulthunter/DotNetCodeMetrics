@@ -1,0 +1,11 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="DotNetCodeMetrics.Core.Tests/DotNetCodeMetrics.Core.Tests.csproj" />
+  <Project Path="DotNetCodeMetrics.Core/DotNetCodeMetrics.Core.csproj" />
+  <Project Path="DotNetCodeMetrics.Tool.Tests/DotNetCodeMetrics.Tool.Tests.csproj" />
+  <Project Path="DotNetCodeMetrics.Tool/DotNetCodeMetrics.Tool.csproj" />
+</Solution>
